@@ -1,1 +1,1 @@
-# STK-MAT2011_project
+# Generative Models For Imbalanced Data
