@@ -156,14 +156,16 @@ def simulate(
         data_train, _ = sample_gen(round(n*.75), imb, mu_0, mu_1, sd_0, sd_1, cov_0, cov_1, loc_0, loc_1, distributions, rng)
         data_test, data_test_gaussian = sample_gen(n - round(n*.75), imb, mu_0, mu_1, sd_0, sd_1, cov_0, cov_1, loc_0, loc_1, distributions, rng)
 
-        model_copula_rda = CopulaClassifier(rng)
-        model_copula_rda.fit(data_train, regularization=True, folds=5)
+        model_copula_lda = CopulaClassifier(rng)
+        model_copula_lda.fit(data_train, regularization=False, LDA = True)
 
         model_copula_qda = CopulaClassifier(rng)
         model_copula_qda.fit(data_train, regularization=False)
 
-        model_copula_lda = CopulaClassifier(rng)
-        model_copula_lda.fit(data_train, regularization=False, LDA = True)
+        # model_copula_rda = CopulaClassifier(rng)
+        # model_copula_rda.fit(data_train, regularization=True, folds=5)
+        model_copula_rda: CopulaClassifier = model_copula_qda.copy()
+        model_copula_rda._regularize(data_train, folds=5, R=model_copula_lda.C_0._R)
 
         model_lda = LDA(rng)
         model_lda.fit(data_train)
@@ -172,7 +174,8 @@ def simulate(
         model_qda.fit(data_train)
 
         model_rda = RDA(rng)
-        model_rda.fit(data_train, folds=5)
+        model_rda.copy_from(model_qda)
+        model_rda._regularize(data_train, folds=5, R=model_lda.R, sd=model_lda.sd)
 
         # PRAUC
         results["PRAUC"]["CopulaRDA"].append(float(model_copula_rda.prauc(data_test)))
@@ -193,8 +196,8 @@ def simulate(
         # Bias and root mean square error
         _, _, X = split(data_test_gaussian)
         _, _, Z = split(data_test)
-        f_0 = stats.multivariate_normal.pdf(X, mu_0, cov_0)
-        f_1 = stats.multivariate_normal.pdf(X, mu_1, cov_1)
+        f_0 = stats.multivariate_normal.pdf(X, mu_0, cov_0)*margin_prod(X, Z, distributions, mu_0, sd_0, loc_0)
+        f_1 = stats.multivariate_normal.pdf(X, mu_1, cov_1)*margin_prod(X, Z, distributions, mu_1, sd_1, loc_1)
         p = (imb*f_1) / (((1 - imb)*f_0) + imb*f_1)
 
         p_hat = model_copula_rda.P(Z)
@@ -270,6 +273,60 @@ def sample_gen(
     df_transformed["y"] = df_transformed["y"].astype("int")
 
     return df_transformed, df_preserved
+
+def margin_prod(
+        X: np.ndarray,
+        Z: np.ndarray,
+        distributions: tuple[stats.rv_continuous],
+        mu: np.ndarray,
+        sd: np.ndarray,
+        loc: np.ndarray = None
+    ) -> np.ndarray:
+    d = len(mu)
+    if isinstance(loc, NoneType):
+        loc = np.zeros(d)
+
+    margin_sum = 0
+    X = X.copy().to_numpy()
+    Z = Z.copy().to_numpy()
+
+    for i in range(d):
+        distribution = distributions[i]
+        if distribution == stats.norm:
+            continue
+        elif distribution == stats.gamma:
+            if Z.ndim > 1:
+                Z_i = Z[:, i] - loc[i]
+                Z_i = np.clip(Z_i, a_min = 1e-12, a_max = None)
+                a = (mu[i]**2)/(sd[i]**2)
+                theta = (sd[i]**2)/mu[i]
+                margin_sum += np.log(np.clip(stats.gamma.pdf(Z_i, a=a, scale=theta), a_min=1e-12, a_max=None))
+            else:
+                Z_i = Z[i] - loc[i]
+                Z_i = max(Z_i, 1e-12)
+                a = (mu[i]**2)/(sd[i]**2)
+                theta = (sd[i]**2)/mu[i]
+                margin_sum += np.log(np.clip(stats.gamma.pdf(Z_i, a=a, scale=theta), a_min=1e-12, a_max=None))
+        elif distribution == stats.lognorm:
+            if X.ndim > 1:
+                Z_i = Z[:, i] - loc[i]
+                Z_i = np.clip(Z_i, a_min = 1e-12, a_max = None)
+                s = np.sqrt(np.log((sd[i]**2)/(mu[i]**2) + 1))
+                m = np.log(mu[i]) - (s**2)/2
+                margin_sum += np.log(np.clip(stats.lognorm.pdf(Z_i, s=s, scale=np.exp(m)), a_min=1e-12, a_max=None))
+            else:
+                Z_i = Z[i] - loc[i]
+                Z_i = max(Z_i, 1e-12)
+                a = (mu[i]**2)/(sd[i]**2)
+                theta = (sd[i]**2)/mu[i]
+                margin_sum += np.log(np.clip(stats.lognorm.pdf(Z_i, s=s, scale=np.exp(m)), a_min=1e-12, a_max=None))
+        margin_sum -= np.log(np.clip(stats.norm.pdf(X[:, i], mu[i], sd[i]), a_min=1e-12, a_max=None))
+
+    if np.sum(np.isnan(margin_sum)) > 0:
+        raise ValueError("The transformed data has nan values")
+    if np.sum(abs(np.isinf(margin_sum))) > 0:
+        raise ValueError("The transformed data has +- inf values")
+    return np.exp(margin_sum)
 
 def transform_data(
         data: np.ndarray,
@@ -429,8 +486,6 @@ if __name__ == "__main__":
     # n = 100 1000 10000
 
     # # Experiment 1: n = 10000, normal margins, 0.2 imbalance, 0.85 shrinkage
-    # # Errors on simulation 51: invalid value in log (3), output seems independent of input (1), invalid value in det (very many)
-    # # Errors on simulation 84: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # logging.info("Experiment 1")
     # seed = 2759535406+1
     # rng = np.random.default_rng(seed)
@@ -442,7 +497,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp1")
 
     # # Experiment 2: n = 10000, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # # Errors on simulation 87: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # seed = 2759535406+2
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -453,7 +507,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp2")
 
     # # Experiment 3: n = 10000, normal margins, 0.05 imbalance, 0.85 shrinkage
-    # # No errors
     # seed = 2759535406+3
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -464,7 +517,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp3")
 
     # # Experiment 4: n = 10000, normal margins, 0.2 imbalance, 0.95 shrinkage
-    # # No errors
     # seed = 2759535406+4
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -475,7 +527,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp4")
 
     # # Experiment 5: n = 10000, normal margins, 0.1 imbalance, 0.95 shrinkage
-    # # No errors
     # seed = 2759535406+5
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -486,7 +537,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp5")
 
     # # Experiment 6: n = 10000, normal margins, 0.05 imbalance, 0.95 shrinkage
-    # # No errors
     # seed = 2759535406+6
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -497,7 +547,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp6")
 
     # # Experiment 7: n = 10000, normal margins, 0.2 imbalance, 0.99 shrinkage
-    # # No errors
     # seed = 2759535406+7
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -508,9 +557,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp7")
 
     # # Experiment 8: n = 10000, normal margins, 0.1 imbalance, 0.99 shrinkage
-    # # Errors on simulation 16: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
-    # # Errors on simulation 81: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
-    # # Errors on simulation 88: invalid value in log (1), output seems independent of input (1), invalid value in det (6)
     # seed = 2759535406+8
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -521,7 +567,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp8")
 
     # # Experiment 9: n = 10000, normal margins, 0.05 imbalance, 0.99 shrinkage
-    # # Errors on simulation 24: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # seed = 2759535406+9
     # rng = np.random.default_rng(seed)
     # n = 10000
@@ -532,8 +577,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp9")
 
     # # Experiment 10: n = 1000, normal margins, 0.2 imbalance, 0.85 shrinkage
-    # # Froze with the seed provided first, so using different seed
-    # # No errors
     # logging.info(f"Experiment 10")
     # seed = 2759535406+10+81
     # rng = np.random.default_rng(seed)
@@ -545,7 +588,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp10")
 
     # # Experiment 11: n = 1000, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # # Errors on simulation 36: invalid value in log (1), output seems independent of input (1), invalid value in det (3)
     # logging.info("Experiment 11")
     # seed = 2759535406+11
     # rng = np.random.default_rng(seed)
@@ -557,7 +599,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp11")
 
     # # Experiment 12: n = 1000, normal margins, 0.05 imbalance, 0.85 shrinkage
-    # # Errors on simulation 1: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # logging.info("Experiment 12")
     # seed = 2759535406+12
     # rng = np.random.default_rng(seed)
@@ -569,7 +610,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp12")
 
     # # Experiment 13: n = 1000, normal margins, 0.2 imbalance, 0.95 shrinkage
-    # # No errors
     # logging.info("Experiment 13")
     # seed = 2759535406+13
     # rng = np.random.default_rng(seed)
@@ -581,7 +621,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp13")
 
     # # Experiment 14: n = 1000, normal margins, 0.1 imbalance, 0.95 shrinkage
-    # # No errors
     # logging.info("Experiment 14")
     # seed = 2759535406+14
     # rng = np.random.default_rng(seed)
@@ -593,10 +632,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp14")
 
     # # Experiment 15: n = 1000, normal margins, 0.05 imbalance, 0.95 shrinkage
-    # # Errors on simulation 9: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
-    # # Errors on simulation 17: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
-    # # Errors on simulation 34: invalid value in log (6), output seems independent of input (2), invalid value in det (9)
-    # # Errors on simulation 42: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
     # logging.info("Experiment 15")
     # seed = 2759535406+15
     # rng = np.random.default_rng(seed)
@@ -608,7 +643,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp15")
 
     # # Experiment 16: n = 1000, normal margins, 0.2 imbalance, 0.99 shrinkage
-    # # No errors
     # logging.info("Experiment 16")
     # seed = 2759535406+16
     # rng = np.random.default_rng(seed)
@@ -620,7 +654,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp16")
 
     # # Experiment 17: n = 1000, normal margins, 0.1 imbalance, 0.99 shrinkage
-    # # Errors on simulation 44: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
     # logging.info("Experiment 17")
     # seed = 2759535406+17
     # rng = np.random.default_rng(seed)
@@ -632,8 +665,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp17")
 
     # # Experiment 18: n = 1000, normal margins, 0.05 imbalance, 0.99 shrinkage
-    # # Errors on simulation 24: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
-    # # Errors on simulation 38: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # logging.info("Experiment 18")
     # seed = 2759535406+18
     # rng = np.random.default_rng(seed)
@@ -645,11 +676,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp18")
 
     # # Experiment 19: n = 100, normal margins, 0.2 imbalance, 0.85 shrinkage
-    # # Errors on simulation 5: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
-    # # Errors on simulation 6: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
-    # # Errors on simulation 19: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
-    # # Errors on simulation 43: invalid value in log (3), output seems independent of input (1), invalid value in det (many)
-    # # Errors on simulation 44: invalid value in log (1), output seems independent of input (1), invalid value in det (1)
     # logging.info("Experiment 19")
     # seed = 2759535406+19
     # rng = np.random.default_rng(seed)
@@ -661,13 +687,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp19")
 
     # # Experiment 20: n = 100, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # # Errors on simulation 21: invalid value in log (6), output seems independent of input (2), invalid value in det (6)
-    # # Errors on simulation 24
-    # # Errors on simulation 25
-    # # Errors on simulation 26
-    # # Errors on simulation 30
-    # # Errors on simulation 40
-    # # Errors on simulation 46
     # logging.info("Experiment 20")
     # seed = 2759535406+20
     # rng = np.random.default_rng(seed)
@@ -678,23 +697,19 @@ if __name__ == "__main__":
     # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp20")
 
-    # # Experiment 21: n = 100, normal margins, 0.05 imbalance, 0.85 shrinkage
-    # # Skipped because infeasible
-    # logging.info("Experiment 21")
-    # seed = 2759535406+21
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.85
-    # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
-    # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp21")
+    # # # Experiment 21: n = 100, normal margins, 0.05 imbalance, 0.85 shrinkage
+    # # # Skipped because infeasible
+    # # logging.info("Experiment 21")
+    # # seed = 2759535406+21
+    # # rng = np.random.default_rng(seed)
+    # # n = 100
+    # # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # # pi_Y = 0.05
+    # # shrinkage = 0.85
+    # # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
+    # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp21")
 
     # # Experiment 22: n = 100, normal margins, 0.2 imbalance, 0.95 shrinkage
-    # # Errors on simulation 29
-    # # Errors on simulation 33
-    # # Errors on simulation 38
-    # # Errors on simulation 49
     # logging.info("Experiment 22")
     # seed = 2759535406+22
     # rng = np.random.default_rng(seed)
@@ -706,12 +721,6 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp22")
 
     # # Experiment 23: n = 100, normal margins, 0.1 imbalance, 0.95 shrinkage
-    # # Errors on simulation 1
-    # # Errors on simulation 4
-    # # Errors on simulation 6
-    # # Errors on simulation 20
-    # # Errors on simulation 21
-    # # Errors on simulation 49
     # logging.info("Experiment 23")
     # seed = 2759535406+23
     # rng = np.random.default_rng(seed)
@@ -722,26 +731,19 @@ if __name__ == "__main__":
     # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp23")
 
-    # # Experiment 24: n = 100, normal margins, 0.05 imbalance, 0.95 shrinkage
-    # # Skipped because infeasible
-    # logging.info("Experiment 24")
-    # seed = 2759535406+24
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.95
-    # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
-    # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp24")
+    # # # Experiment 24: n = 100, normal margins, 0.05 imbalance, 0.95 shrinkage
+    # # # Skipped because infeasible
+    # # logging.info("Experiment 24")
+    # # seed = 2759535406+24
+    # # rng = np.random.default_rng(seed)
+    # # n = 100
+    # # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # # pi_Y = 0.05
+    # # shrinkage = 0.95
+    # # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
+    # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp24")
 
     # # Experiment 25: n = 100, normal margins, 0.2 imbalance, 0.99 shrinkage
-    # # Errors on simulation 17
-    # # Errors on simulation 29
-    # # Errors on simulation 30
-    # # Errors on simulation 36
-    # # Errors on simulation 40
-    # # Errors on simulation 42
-    # # Errors on simulation 48
     # logging.info("Experiment 25")
     # seed = 2759535406+25
     # rng = np.random.default_rng(seed)
@@ -763,20 +765,19 @@ if __name__ == "__main__":
     # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp26")
 
-    # # Experiment 27: n = 100, normal margins, 0.05 imbalance, 0.99 shrinkage
-    # # Skipped because infeasible
-    # logging.info("Experiment 27")
-    # seed = 2759535406+27
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.99
-    # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
-    # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp27")
+    # # # Experiment 27: n = 100, normal margins, 0.05 imbalance, 0.99 shrinkage
+    # # # Skipped because infeasible
+    # # logging.info("Experiment 27")
+    # # seed = 2759535406+27
+    # # rng = np.random.default_rng(seed)
+    # # n = 100
+    # # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # # pi_Y = 0.05
+    # # shrinkage = 0.99
+    # # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
+    # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp27")
 
     # # Experiment 28: n = 10000, gamma margins, 0.2 imbalance, 0.85 shrinkage
-    # # Changing seed because it's taking too long
     # logging.info("Experiment 28")
     # seed = 2759535406+28+81
     # rng = np.random.default_rng(seed)
@@ -975,8 +976,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp45")
 
     # # Experiment 46: n = 100, gamma margins, 0.2 imbalance, 0.85 shrinkage
-    # # Errors on simulation 28: Invalid value encountered in divide
-    # # Errors on simulation 30: Invalid value encountered in divide
+    # # Errors: 1, 39
     # logging.info("Experiment 46")
     # seed = 2759535406+46
     # rng = np.random.default_rng(seed)
@@ -999,6 +999,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp47")
 
     # # # Experiment 48: n = 100, gamma margins, 0.05 imbalance, 0.85 shrinkage
+    # # # Skipped because infeasible
     # # logging.info("Experiment 48")
     # # seed = 2759535406+48
     # # rng = np.random.default_rng(seed)
@@ -1032,6 +1033,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp50")
 
     # # # Experiment 51: n = 100, gamma margins, 0.05 imbalance, 0.95 shrinkage
+    # # # Skipped because infeasible
     # # logging.info("Experiment 51")
     # # seed = 2759535406+51
     # # rng = np.random.default_rng(seed)
@@ -1043,8 +1045,7 @@ if __name__ == "__main__":
     # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp51")
 
     # # Experiment 52: n = 100, gamma margins, 0.2 imbalance, 0.99 shrinkage
-    # # Errors on simulation 7: Invalid value encountered in divide
-    # # Errors on simulation 25: Invalid value encountered in divide
+    # # Errors: 25, 48
     # logging.info("Experiment 52")
     # seed = 2759535406+52
     # rng = np.random.default_rng(seed)
@@ -1067,6 +1068,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp53")
 
     # # # Experiment 54: n = 100, gamma margins, 0.05 imbalance, 0.99 shrinkage
+    # # # Skipped because infeasible
     # # logging.info("Experiment 54")
     # # seed = 2759535406+54
     # # rng = np.random.default_rng(seed)
@@ -1185,6 +1187,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp64")
 
     # # Experiment 65: n = 1000, lognormal margins, 0.1 imbalance, 0.85 shrinkage
+    # # Errors: 24, 45
     # logging.info("Experiment 65")
     # seed = 2759535406+65
     # rng = np.random.default_rng(seed)
@@ -1196,6 +1199,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp65")
 
     # # Experiment 66: n = 1000, lognormal margins, 0.05 imbalance, 0.85 shrinkage
+    # # Errors: 19
     # logging.info("Experiment 66")
     # seed = 2759535406+66
     # rng = np.random.default_rng(seed)
@@ -1207,6 +1211,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp66")
 
     # # Experiment 67: n = 1000, lognormal margins, 0.2 imbalance, 0.95 shrinkage
+    # # Errors: 13, 24
     # logging.info("Experiment 67")
     # seed = 2759535406+67
     # rng = np.random.default_rng(seed)
@@ -1229,6 +1234,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp68")
 
     # # Experiment 69: n = 1000, lognormal margins, 0.05 imbalance, 0.95 shrinkage
+    # # Errors: 40
     # logging.info("Experiment 69")
     # seed = 2759535406+69
     # rng = np.random.default_rng(seed)
@@ -1251,6 +1257,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp70")
 
     # # Experiment 71: n = 1000, lognormal margins, 0.1 imbalance, 0.99 shrinkage
+    # # Errors: 39, 45
     # logging.info("Experiment 71")
     # seed = 2759535406+71
     # rng = np.random.default_rng(seed)
@@ -1262,6 +1269,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp71")
 
     # # Experiment 72: n = 1000, lognormal margins, 0.05 imbalance, 0.99 shrinkage
+    # # Errors: 15, 28, 36, 49
     # logging.info("Experiment 72")
     # seed = 2759535406+72
     # rng = np.random.default_rng(seed)
@@ -1273,6 +1281,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp72")
 
     # # Experiment 73: n = 100, lognormal margins, 0.2 imbalance, 0.85 shrinkage
+    # # Errors: 33
     # logging.info("Experiment 73")
     # seed = 2759535406+73
     # rng = np.random.default_rng(seed)
@@ -1284,6 +1293,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp73")
 
     # # Experiment 74: n = 100, lognormal margins, 0.1 imbalance, 0.85 shrinkage
+    # # Errors: 16, 18, 49
     # logging.info("Experiment 74")
     # seed = 2759535406+74
     # rng = np.random.default_rng(seed)
@@ -1295,6 +1305,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp74")
 
     # # # Experiment 75: n = 100, lognormal margins, 0.05 imbalance, 0.85 shrinkage
+    # # # Skipped because infeasible
     # # logging.info("Experiment 75")
     # # seed = 2759535406+75
     # # rng = np.random.default_rng(seed)
@@ -1306,6 +1317,7 @@ if __name__ == "__main__":
     # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp75")
 
     # # Experiment 76: n = 100, lognormal margins, 0.2 imbalance, 0.95 shrinkage
+    # # Errors: 21, 45, 46
     # logging.info("Experiment 76")
     # seed = 2759535406+76
     # rng = np.random.default_rng(seed)
@@ -1317,6 +1329,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp76")
 
     # # Experiment 77: n = 100, lognormal margins, 0.1 imbalance, 0.95 shrinkage
+    # # Errors: 3, 22
     # logging.info("Experiment 77")
     # seed = 2759535406+77
     # rng = np.random.default_rng(seed)
@@ -1328,6 +1341,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp77")
 
     # # # Experiment 78: n = 100, lognormal margins, 0.05 imbalance, 0.95 shrinkage
+    # # # Skipped because infeasible
     # # logging.info("Experiment 78")
     # # seed = 2759535406+78
     # # rng = np.random.default_rng(seed)
@@ -1339,6 +1353,7 @@ if __name__ == "__main__":
     # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp78")
 
     # # Experiment 79: n = 100, lognormal margins, 0.2 imbalance, 0.99 shrinkage
+    # # Errors: 49
     # logging.info("Experiment 79")
     # seed = 2759535406+79
     # rng = np.random.default_rng(seed)
@@ -1350,6 +1365,7 @@ if __name__ == "__main__":
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp79")
 
     # # Experiment 80: n = 100, lognormal margins, 0.1 imbalance, 0.99 shrinkage
+    # # Errors: 13
     # # Error on simulation 18
     # logging.info("Experiment 80")
     # seed = 2759535406+80
@@ -1361,173 +1377,153 @@ if __name__ == "__main__":
     # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
     # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp80")
 
-    # # Experiment 81: n = 100, lognormal margins, 0.05 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 81")
-    # seed = 2759535406+81
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.99
-    # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
-    # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp81")
+    # # # Experiment 81: n = 100, lognormal margins, 0.05 imbalance, 0.99 shrinkage
+    # # # Skipped because infeasible
+    # # logging.info("Experiment 81")
+    # # seed = 2759535406+81
+    # # rng = np.random.default_rng(seed)
+    # # n = 100
+    # # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # # pi_Y = 0.05
+    # # shrinkage = 0.99
+    # # results = simulate(n, d, m, pi_Y, corr_0, shrinkage, distributions, rng)
+    # # write_results(results, n, m, pi_Y, shrinkage, distributions, seed, tag="exp81")
 
     ### Since some simulations caused errors, to have 50 successful
     ### simulations per situation, we run extra simulations
 
-    # # Experiment 1: n = 10000, normal margins, 0.2 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 1")
-    # seed = 2759535406+1
+    # # Experiment 65: n = 1000, lognormal margins, 0.1 imbalance, 0.85 shrinkage
+    # logging.info("Experiment 65")
+    # seed = 2759535406+65
     # rng = np.random.default_rng(seed)
-    # n = 10000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.2
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.1
     # shrinkage = 0.85
     # results = simulate(n, d, 2, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp1")
+    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp65")
 
-    # # Experiment 2: n = 10000, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 2")
-    # seed = 2759535406+2
+    # # Experiment 66: n = 1000, lognormal margins, 0.05 imbalance, 0.85 shrinkage
+    # logging.info("Experiment 66")
+    # seed = 2759535406+66
     # rng = np.random.default_rng(seed)
-    # n = 10000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.1
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.05
     # shrinkage = 0.85
     # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp2")
+    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp66")
 
-    # # Experiment 8: n = 10000, normal margins, 0.1 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 8")
-    # seed = 2759535406+8
+    # # Experiment 67: n = 1000, lognormal margins, 0.2 imbalance, 0.95 shrinkage
+    # logging.info("Experiment 67")
+    # seed = 2759535406+67
     # rng = np.random.default_rng(seed)
-    # n = 10000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.2
+    # shrinkage = 0.95
+    # results = simulate(n, d, 2, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp67")
+
+    # # Experiment 69: n = 1000, lognormal margins, 0.05 imbalance, 0.95 shrinkage
+    # logging.info("Experiment 69")
+    # seed = 2759535406+69
+    # rng = np.random.default_rng(seed)
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.05
+    # shrinkage = 0.95
+    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp69")
+
+    # # Experiment 71: n = 1000, lognormal margins, 0.1 imbalance, 0.99 shrinkage
+    # logging.info("Experiment 71")
+    # seed = 2759535406+71
+    # rng = np.random.default_rng(seed)
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
     # pi_Y = 0.1
     # shrinkage = 0.99
+    # results = simulate(n, d, 2, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp71")
+
+    # # Experiment 72: n = 1000, lognormal margins, 0.05 imbalance, 0.99 shrinkage
+    # logging.info("Experiment 72")
+    # seed = 2759535406+72
+    # rng = np.random.default_rng(seed)
+    # n = 1000
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.05
+    # shrinkage = 0.99
+    # results = simulate(n, d, 4, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 4, pi_Y, shrinkage, distributions, seed, tag="exp72")
+
+    # # Experiment 73: n = 100, lognormal margins, 0.2 imbalance, 0.85 shrinkage
+    # logging.info("Experiment 73")
+    # seed = 2759535406+73
+    # rng = np.random.default_rng(seed)
+    # n = 100
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.2
+    # shrinkage = 0.85
+    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp73")
+
+    # # Experiment 74: n = 100, lognormal margins, 0.1 imbalance, 0.85 shrinkage
+    # logging.info("Experiment 74")
+    # seed = 2759535406+74
+    # rng = np.random.default_rng(seed)
+    # n = 100
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.1
+    # shrinkage = 0.85
     # results = simulate(n, d, 3, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 3, pi_Y, shrinkage, distributions, seed, tag="exp8")
+    # write_results(results, n, 3, pi_Y, shrinkage, distributions, seed, tag="exp74")
 
-    # # Experiment 9: n = 10000, normal margins, 0.05 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 9")
-    # seed = 2759535406+9
+    # # Experiment 76: n = 100, lognormal margins, 0.2 imbalance, 0.95 shrinkage
+    # logging.info("Experiment 76")
+    # seed = 2759535406+76
     # rng = np.random.default_rng(seed)
-    # n = 10000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.99
-    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp9")
-
-    # # Experiment 11: n = 1000, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 11")
-    # seed = 2759535406+11
-    # rng = np.random.default_rng(seed)
-    # n = 1000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.1
-    # shrinkage = 0.85
-    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp11")
-
-    # # Experiment 12: n = 1000, normal margins, 0.05 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 12")
-    # seed = 2759535406+12
-    # rng = np.random.default_rng(seed)
-    # n = 1000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.85
-    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp12")
-
-    # # Experiment 15: n = 1000, normal margins, 0.05 imbalance, 0.95 shrinkage
-    # logging.info("Experiment 15")
-    # seed = 2759535406+15
-    # rng = np.random.default_rng(seed)
-    # n = 1000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
+    # n = 100
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.2
     # shrinkage = 0.95
-    # results = simulate(n, d, 4, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 4, pi_Y, shrinkage, distributions, seed, tag="exp15")
+    # results = simulate(n, d, 3, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 3, pi_Y, shrinkage, distributions, seed, tag="exp76")
 
-    # # Experiment 17: n = 1000, normal margins, 0.1 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 17")
-    # seed = 2759535406+17
+    # # Experiment 77: n = 100, lognormal margins, 0.1 imbalance, 0.95 shrinkage
+    # logging.info("Experiment 77")
+    # seed = 2759535406+77
     # rng = np.random.default_rng(seed)
-    # n = 1000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # n = 100
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
     # pi_Y = 0.1
-    # shrinkage = 0.99
-    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp17")
-
-    # # Experiment 18: n = 1000, normal margins, 0.05 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 18")
-    # seed = 2759535406+18
-    # rng = np.random.default_rng(seed)
-    # n = 1000
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.05
-    # shrinkage = 0.99
+    # shrinkage = 0.95
     # results = simulate(n, d, 2, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp18")
+    # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp77")
 
-    # # Experiment 19: n = 100, normal margins, 0.2 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 19")
-    # seed = 2759535406+19
+    # # Experiment 79: n = 100, lognormal margins, 0.2 imbalance, 0.99 shrinkage
+    # logging.info("Experiment 79")
+    # seed = 2759535406+79
     # rng = np.random.default_rng(seed)
     # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.2
-    # shrinkage = 0.85
-    # results = simulate(n, d, 5, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 5, pi_Y, shrinkage, distributions, seed, tag="exp19")
-
-    # # Experiment 20: n = 100, normal margins, 0.1 imbalance, 0.85 shrinkage
-    # logging.info("Experiment 20")
-    # seed = 2759535406+20
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.1
-    # shrinkage = 0.85
-    # results = simulate(n, d, 7, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 7, pi_Y, shrinkage, distributions, seed, tag="exp20")
-
-    # # Experiment 22: n = 100, normal margins, 0.2 imbalance, 0.95 shrinkage
-    # logging.info("Experiment 22")
-    # seed = 2759535406+22
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.2
-    # shrinkage = 0.95
-    # results = simulate(n, d, 4, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 4, pi_Y, shrinkage, distributions, seed, tag="exp22")
-
-    # # Experiment 23: n = 100, normal margins, 0.1 imbalance, 0.95 shrinkage
-    # logging.info("Experiment 23")
-    # seed = 2759535406+23
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
-    # pi_Y = 0.1
-    # shrinkage = 0.95
-    # results = simulate(n, d, 6, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 6, pi_Y, shrinkage, distributions, seed, tag="exp23")
-
-    # # Experiment 25: n = 100, normal margins, 0.2 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 25")
-    # seed = 2759535406+25
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.norm for _ in range(10)]
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
     # pi_Y = 0.2
     # shrinkage = 0.99
-    # results = simulate(n, d, 7, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 7, pi_Y, shrinkage, distributions, seed, tag="exp25")
+    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp79")
+
+    # # Experiment 80: n = 100, lognormal margins, 0.1 imbalance, 0.99 shrinkage
+    # # Error on simulation 18
+    # logging.info("Experiment 80")
+    # seed = 2759535406+80
+    # rng = np.random.default_rng(seed)
+    # n = 100
+    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
+    # pi_Y = 0.1
+    # shrinkage = 0.99
+    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
+    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp80")
 
     # # Experiment 46: n = 100, gamma margins, 0.2 imbalance, 0.85 shrinkage
     # logging.info("Experiment 46")
@@ -1550,14 +1546,3 @@ if __name__ == "__main__":
     # shrinkage = 0.99
     # results = simulate(n, d, 2, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
     # write_results(results, n, 2, pi_Y, shrinkage, distributions, seed, tag="exp52")
-
-    # # Experiment 80: n = 100, lognormal margins, 0.1 imbalance, 0.99 shrinkage
-    # logging.info("Experiment 80")
-    # seed = 2759535406+80
-    # rng = np.random.default_rng(seed)
-    # n = 100
-    # distributions = [stats.norm for _ in range(10)] + [stats.lognorm for _ in range(10)]
-    # pi_Y = 0.1
-    # shrinkage = 0.99
-    # results = simulate(n, d, 1, pi_Y, corr_0, shrinkage, distributions, rng, reseeds=1)
-    # write_results(results, n, 1, pi_Y, shrinkage, distributions, seed, tag="exp80")

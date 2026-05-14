@@ -13,6 +13,13 @@ class LDA:
         self._rng = rng
         self.pi_Y = -1
 
+    def copy(self):
+        model_copy = LDA()
+        model_copy.mu_0 = self.mu_0.copy()
+        model_copy.mu_1 = self.mu_1.copy()
+        model_copy.sd = self.sd.copy()
+        model_copy.R = self.R.copy()
+
     def transform(self, X: pd.DataFrame, mu, sd):
         U = stats.norm.cdf(X, loc=mu, scale=sd)
         U = np.clip(U, a_min=1e-12, a_max=1-1e-12)
@@ -37,18 +44,22 @@ class LDA:
         self.R = estimate_correlation(Z)
 
     def _p_0(self, X: pd.DataFrame):
-        Z = self.transform(X, self.mu_0, self.sd).T
+        if isinstance(X, pd.DataFrame):
+            X = X.to_numpy()
+        Z = (X - self.mu_0.to_numpy()).T
         d = Z.shape[0]
-        R = self.R
-        M = np.linalg.inv(R)
-        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(R)) - (d/2)*np.log(2*np.pi))
+        S = self.R*np.outer(self.sd, self.sd)
+        M = np.linalg.inv(S)
+        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(S)) - (d/2)*np.log(2*np.pi))
 
     def _p_1(self, X: pd.DataFrame):
-        Z = self.transform(X, self.mu_1, self.sd).T
+        if isinstance(X, pd.DataFrame):
+            X = X.to_numpy()
+        Z = (X - self.mu_1.to_numpy()).T
         d = Z.shape[0]
-        R = self.R
-        M = np.linalg.inv(R)
-        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(R)) - (d/2)*np.log(2*np.pi))
+        S = self.R*np.outer(self.sd, self.sd)
+        M = np.linalg.inv(S)
+        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(S)) - (d/2)*np.log(2*np.pi))
 
     def classify(self, X: pd.DataFrame, threshold: float):
         f_0 = self._p_0(X)

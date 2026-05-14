@@ -13,6 +13,18 @@ class QDA:
         self._rng = rng
         self.pi_Y = -1
 
+    def copy(self):
+        model_copy = QDA()
+        model_copy.mu_0 = self.mu_0.copy()
+        model_copy.mu_1 = self.mu_1.copy()
+        model_copy.sd_0 = self.sd_0.copy()
+        model_copy.sd_1 = self.sd_1.copy()
+        model_copy.R_0 = self.R_0.copy()
+        model_copy.R_1 = self.R_1.copy()
+        model_copy.pi_Y = self.pi_Y
+
+        return model_copy
+
     def transform(self, X: pd.DataFrame, mu, sd):
         U = stats.norm.cdf(X, loc=mu, scale=sd)
         U = np.clip(U, a_min=1e-12, a_max=1-1e-12)
@@ -37,18 +49,22 @@ class QDA:
         self.R_1 = estimate_correlation(Z_1)
 
     def _p_0(self, X: pd.DataFrame):
-        Z = self.transform(X, self.mu_0, self.sd_0).T
+        if isinstance(X, pd.DataFrame):
+            X = X.to_numpy()
+        Z = (X - self.mu_0.to_numpy()).T
         d = Z.shape[0]
-        R = self.R_0
-        M = np.linalg.inv(R)
-        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(R)) - (d/2)*np.log(2*np.pi))
+        S = self.R_0*np.outer(self.sd_0, self.sd_0)
+        M = np.linalg.inv(S)
+        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(S)) - (d/2)*np.log(2*np.pi))
 
     def _p_1(self, X: pd.DataFrame):
-        Z = self.transform(X, self.mu_1, self.sd_1).T
+        if isinstance(X, pd.DataFrame):
+            X = X.to_numpy()
+        Z = (X - self.mu_1.to_numpy()).T
         d = Z.shape[0]
-        R = self.R_1
-        M = np.linalg.inv(R)
-        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(R)) - (d/2)*np.log(2*np.pi))
+        S = self.R_1*np.outer(self.sd_1, self.sd_1)
+        M = np.linalg.inv(S)
+        return np.exp(-(1/2)*np.sum((Z)*(M@Z), axis=0) - (1/2)*np.log(np.linalg.det(S)) - (d/2)*np.log(2*np.pi))
 
     def classify(self, X: pd.DataFrame, threshold: float):
         f_0 = self._p_0(X)

@@ -1,0 +1,180 @@
+INFO:root:Experiment 73
+INFO:root:1/50, ETA: 1.0 h, 16.0 m, 18.924731500000235 s
+INFO:root:2/50, ETA: 1.0 h, 14.0 m, 32.728828799999974 s
+INFO:root:3/50, ETA: 1.0 h, 20.0 m, 7.055251099999623 s
+INFO:root:4/50, ETA: 1.0 h, 25.0 m, 0.7665961000002426 s
+INFO:root:5/50, ETA: 1.0 h, 19.0 m, 22.800619200000256 s
+INFO:root:6/50, ETA: 1.0 h, 16.0 m, 52.293319333333784 s
+INFO:root:7/50, ETA: 1.0 h, 27.0 m, 19.668792414286145 s
+INFO:root:8/50, ETA: 1.0 h, 25.0 m, 9.410509350000211 s
+INFO:root:9/50, ETA: 1.0 h, 23.0 m, 41.910289255555654 s
+INFO:root:10/50, ETA: 1.0 h, 23.0 m, 14.71794680000039 s
+INFO:root:11/50, ETA: 1.0 h, 21.0 m, 25.607146254546024 s
+INFO:root:12/50, ETA: 1.0 h, 17.0 m, 43.011615999999776 s
+INFO:root:13/50, ETA: 1.0 h, 16.0 m, 1.5391779076926468 s
+INFO:root:14/50, ETA: 1.0 h, 15.0 m, 17.31212742857133 s
+INFO:root:15/50, ETA: 1.0 h, 11.0 m, 55.77919010000005 s
+INFO:root:16/50, ETA: 1.0 h, 11.0 m, 48.72388773750026 s
+INFO:root:17/50, ETA: 1.0 h, 10.0 m, 23.570288364705448 s
+INFO:root:18/50, ETA: 1.0 h, 7.0 m, 44.97374115555567 s
+INFO:root:19/50, ETA: 1.0 h, 5.0 m, 14.81297580526325 s
+INFO:root:20/50, ETA: 1.0 h, 3.0 m, 44.94073049999997 s
+INFO:root:21/50, ETA: 1.0 h, 2.0 m, 0.08492090952404396 s
+INFO:root:22/50, ETA: 59.0 m, 39.412281836363945 s
+INFO:root:23/50, ETA: 57.0 m, 52.48017547826066 s
+INFO:root:24/50, ETA: 55.0 m, 47.0625067750002 s
+INFO:root:25/50, ETA: 54.0 m, 46.62472960000014 s
+INFO:root:26/50, ETA: 52.0 m, 49.89140206153843 s
+INFO:root:27/50, ETA: 50.0 m, 52.156364737037165 s
+INFO:root:28/50, ETA: 48.0 m, 41.690656107142786 s
+INFO:root:29/50, ETA: 46.0 m, 36.44111923448281 s
+INFO:root:30/50, ETA: 44.0 m, 14.793880199999876 s
+INFO:root:31/50, ETA: 42.0 m, 14.165932558064469 s
+INFO:root:32/50, ETA: 40.0 m, 45.060997574999874 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:33/50, ETA: 38.0 m, 27.903063827272945 s
+INFO:root:34/50, ETA: 36.0 m, 13.86791223529417 s
+INFO:root:35/50, ETA: 34.0 m, 45.854141185714525 s
+INFO:root:36/50, ETA: 32.0 m, 28.393992105555753 s
+INFO:root:37/50, ETA: 30.0 m, 9.915146878378437 s
+INFO:root:38/50, ETA: 27.0 m, 35.946951536842334 s
+INFO:root:39/50, ETA: 25.0 m, 14.729087525641035 s
+INFO:root:40/50, ETA: 22.0 m, 59.0081314250001 s
+INFO:root:41/50, ETA: 20.0 m, 32.29472698536597 s
+INFO:root:42/50, ETA: 18.0 m, 30.840302761904695 s
+INFO:root:43/50, ETA: 16.0 m, 14.486363525581396 s
+INFO:root:44/50, ETA: 13.0 m, 55.1415586227273 s
+INFO:root:45/50, ETA: 11.0 m, 35.20047282222231 s
+INFO:root:46/50, ETA: 9.0 m, 15.00428208695655 s
+INFO:root:47/50, ETA: 6.0 m, 54.70775004255324 s
+INFO:root:48/50, ETA: 4.0 m, 35.16535974999999 s
+INFO:root:49/50, ETA: 2.0 m, 18.431105938775517 s
+INFO:root:Experiment 74
+INFO:root:1/50, ETA: 2.0 h, 1.0 m, 6.274871100000382 s
+INFO:root:2/50, ETA: 1.0 h, 38.0 m, 24.943699200000083 s
+INFO:root:3/50, ETA: 1.0 h, 43.0 m, 8.275220966665984 s
+INFO:root:4/50, ETA: 1.0 h, 42.0 m, 4.766800100000182 s
+INFO:root:5/50, ETA: 1.0 h, 33.0 m, 11.979288000000452 s
+INFO:root:6/50, ETA: 1.0 h, 33.0 m, 46.25366819999999 s
+INFO:root:7/50, ETA: 1.0 h, 32.0 m, 27.401255728571414 s
+INFO:root:8/50, ETA: 1.0 h, 26.0 m, 5.004556949999824 s
+INFO:root:9/50, ETA: 1.0 h, 20.0 m, 43.34658313333421 s
+INFO:root:10/50, ETA: 1.0 h, 16.0 m, 35.22700239999995 s
+INFO:root:11/50, ETA: 1.0 h, 13.0 m, 52.38752509090955 s
+INFO:root:12/50, ETA: 1.0 h, 13.0 m, 26.49328448333381 s
+INFO:root:13/50, ETA: 1.0 h, 10.0 m, 12.484649930769592 s
+INFO:root:14/50, ETA: 1.0 h, 9.0 m, 59.4908812285712 s
+INFO:root:15/50, ETA: 1.0 h, 9.0 m, 5.765342133333434 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:89: RuntimeWarning: invalid value encountered in divide
+  return (P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1)
+
+INFO:root:16/50, ETA: 1.0 h, 8.0 m, 27.504350999999588 s
+INFO:root:17/50, ETA: 1.0 h, 6.0 m, 17.27212487647057 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:18/50, ETA: 1.0 h, 3.0 m, 32.10060408888876 s
+INFO:root:19/50, ETA: 1.0 h, 2.0 m, 6.284544505263057 s
+INFO:root:20/50, ETA: 59.0 m, 7.831620899999962 s
+INFO:root:21/50, ETA: 56.0 m, 20.98135572380943 s
+INFO:root:22/50, ETA: 54.0 m, 20.605332854545395 s
+INFO:root:23/50, ETA: 52.0 m, 38.675246700000116 s
+INFO:root:24/50, ETA: 50.0 m, 14.995139324999855 s
+INFO:root:25/50, ETA: 48.0 m, 37.71726200000012 s
+INFO:root:26/50, ETA: 47.0 m, 52.439089200000126 s
+INFO:root:27/50, ETA: 45.0 m, 48.34183785925916 s
+INFO:root:28/50, ETA: 44.0 m, 11.427764228571505 s
+INFO:root:29/50, ETA: 42.0 m, 26.361008606896576 s
+INFO:root:30/50, ETA: 39.0 m, 55.76735873333337 s
+INFO:root:31/50, ETA: 37.0 m, 29.8000580483872 s
+INFO:root:32/50, ETA: 35.0 m, 50.81902974374998 s
+INFO:root:33/50, ETA: 34.0 m, 8.181141200000184 s
+INFO:root:34/50, ETA: 32.0 m, 36.241517552941104 s
+INFO:root:35/50, ETA: 30.0 m, 14.117687357142813 s
+INFO:root:36/50, ETA: 28.0 m, 25.238964216666545 s
+INFO:root:37/50, ETA: 26.0 m, 7.91355689729744 s
+INFO:root:38/50, ETA: 24.0 m, 7.248725052631698 s
+INFO:root:39/50, ETA: 22.0 m, 13.727490558974296 s
+INFO:root:40/50, ETA: 20.0 m, 17.238102174999995 s
+INFO:root:41/50, ETA: 18.0 m, 17.924272287805024 s
+INFO:root:42/50, ETA: 16.0 m, 18.37226474285717 s
+INFO:root:43/50, ETA: 14.0 m, 12.339579537209374 s
+INFO:root:44/50, ETA: 12.0 m, 5.206689722727333 s
+INFO:root:45/50, ETA: 10.0 m, 0.1924497222221362 s
+INFO:root:46/50, ETA: 8.0 m, 0.05281613043473499 s
+INFO:root:47/50, ETA: 6.0 m, 1.9488732382978355 s
+INFO:root:48/50, ETA: 4.0 m, 0.18130992083334263 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:49/50, ETA: 2.0 m, 0.38742476326530095 s
+INFO:root:Experiment 76
+INFO:root:1/50, ETA: 2.0 h, 9.0 m, 39.49357500000042 s
+INFO:root:2/50, ETA: 1.0 h, 49.0 m, 12.065469600000142 s
+INFO:root:3/50, ETA: 1.0 h, 44.0 m, 29.59691926666619 s
+INFO:root:4/50, ETA: 1.0 h, 45.0 m, 14.814796149999893 s
+INFO:root:5/50, ETA: 1.0 h, 35.0 m, 16.477649700000256 s
+INFO:root:6/50, ETA: 1.0 h, 38.0 m, 9.33410193333384 s
+INFO:root:7/50, ETA: 1.0 h, 35.0 m, 54.09320300000036 s
+INFO:root:8/50, ETA: 1.0 h, 34.0 m, 20.245502624999972 s
+INFO:root:9/50, ETA: 1.0 h, 31.0 m, 5.933965233333765 s
+INFO:root:10/50, ETA: 1.0 h, 33.0 m, 39.10229359999994 s
+INFO:root:11/50, ETA: 1.0 h, 27.0 m, 43.45462641818176 s
+INFO:root:12/50, ETA: 1.0 h, 24.0 m, 48.88494334999996 s
+INFO:root:13/50, ETA: 1.0 h, 25.0 m, 52.63168004615363 s
+INFO:root:14/50, ETA: 1.0 h, 24.0 m, 13.15739545714223 s
+INFO:root:15/50, ETA: 1.0 h, 20.0 m, 17.741382533333308 s
+INFO:root:16/50, ETA: 1.0 h, 18.0 m, 46.77904497500003 s
+INFO:root:17/50, ETA: 1.0 h, 16.0 m, 59.59509349411837 s
+INFO:root:18/50, ETA: 1.0 h, 14.0 m, 33.840789866667365 s
+INFO:root:19/50, ETA: 1.0 h, 12.0 m, 51.003827194736914 s
+INFO:root:20/50, ETA: 1.0 h, 9.0 m, 21.1612420499996 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:21/50, ETA: 1.0 h, 8.0 m, 29.912945380952806 s
+INFO:root:22/50, ETA: 1.0 h, 5.0 m, 46.96056758181794 s
+INFO:root:23/50, ETA: 1.0 h, 3.0 m, 43.45904833043505 s
+INFO:root:24/50, ETA: 1.0 h, 0.0 m, 59.59230444166678 s
+INFO:root:25/50, ETA: 58.0 m, 19.25742390000005 s
+INFO:root:26/50, ETA: 55.0 m, 47.668416923077075 s
+INFO:root:27/50, ETA: 54.0 m, 11.7537478666668 s
+INFO:root:28/50, ETA: 51.0 m, 19.16569117142808 s
+INFO:root:29/50, ETA: 48.0 m, 31.9565065137931 s
+INFO:root:30/50, ETA: 47.0 m, 12.955934666666963 s
+INFO:root:31/50, ETA: 44.0 m, 47.487077148387016 s
+INFO:root:32/50, ETA: 42.0 m, 34.479411918749975 s
+INFO:root:33/50, ETA: 39.0 m, 59.94173182424265 s
+INFO:root:34/50, ETA: 37.0 m, 50.41035482352936 s
+INFO:root:35/50, ETA: 35.0 m, 29.650322357142613 s
+INFO:root:36/50, ETA: 33.0 m, 5.718398649999926 s
+INFO:root:37/50, ETA: 30.0 m, 25.086010237837627 s
+INFO:root:38/50, ETA: 28.0 m, 1.6765872631576713 s
+INFO:root:39/50, ETA: 25.0 m, 49.006368235897526 s
+INFO:root:40/50, ETA: 23.0 m, 39.755358075000004 s
+INFO:root:41/50, ETA: 21.0 m, 25.04145942439004 s
+INFO:root:42/50, ETA: 18.0 m, 59.61857022857157 s
+INFO:root:43/50, ETA: 16.0 m, 38.34831127906966 s
+INFO:root:44/50, ETA: 14.0 m, 17.96404960909092 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:45/50, ETA: 11.0 m, 59.87944289999996 s
+WARNING:py.warnings:C:\GitHub\generative_models_for_imbalanced_data\qda.py:80: RuntimeWarning: invalid value encountered in divide
+  prediction = (((P_y*f_1) / (((1 - P_y)*f_0) + P_y*f_1))[:, None] > threshold).astype("int")
+
+INFO:root:46/50, ETA: 9.0 m, 37.49842757391309 s
+INFO:root:47/50, ETA: 7.0 m, 17.600862561702172 s
+INFO:root:48/50, ETA: 4.0 m, 52.919132045833294 s
+INFO:root:49/50, ETA: 2.0 m, 26.711378165306115 s

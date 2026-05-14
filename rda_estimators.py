@@ -30,7 +30,7 @@ def CV_regularize_covariance(
     alpha_gamma = np.ones(2)*0.5
     I = np.identity(d)
 
-    # Train three models for each fold
+    # Train two models for each fold
     models = [
         [
             QDA(),
